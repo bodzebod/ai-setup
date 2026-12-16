@@ -120,6 +120,13 @@ interface ScriptHookConfig {
   description: string;
   /** Claude Code tool-name matcher. Empty (the default) matches every tool. */
   matcher?: string;
+  /**
+   * Keep the on-disk script in step with the current content on every
+   * `caliber refresh`. Only for scripts whose content is identical on every
+   * machine: these files are committed, and a script that embeds a resolved
+   * caliber path would be rewritten back and forth between teammates.
+   */
+  keepScriptCurrent?: boolean;
 }
 
 // The hook command Claude Code writes into settings.json must be
@@ -163,7 +170,7 @@ function isLegacyBareCommand(command: string, scriptPath: string): boolean {
 }
 
 function createScriptHook(config: ScriptHookConfig) {
-  const { eventName, scriptPath, description, matcher = '' } = config;
+  const { eventName, scriptPath, description, matcher = '', keepScriptCurrent = false } = config;
   const getContent = () =>
     typeof config.scriptContent === 'function' ? config.scriptContent() : config.scriptContent;
 
@@ -234,10 +241,8 @@ function createScriptHook(config: ScriptHookConfig) {
   // all). Called by `migrateAllScriptHooks` from `caliber refresh`
   // so existing projects pick up the fix without a re-init. Unlike
   // `install`, this only touches entries Caliber owns (matched by
-  // `description`) and never re-writes the on-disk script file —
-  // the shell-script content migration is handled separately by
-  // re-installing the upstream PR #217 freshness check via the
-  // normal install/upgrade path.
+  // `description`) and never re-writes the on-disk script file;
+  // `updateScript` does that for hooks whose content is machine-independent.
   function migrate(): { migrated: boolean } {
     const settings = readSettings();
     const matchers = settings.hooks?.[eventName] as HookMatcher[] | undefined;
@@ -260,7 +265,24 @@ function createScriptHook(config: ScriptHookConfig) {
     return { migrated: true };
   }
 
-  return { isInstalled, install, remove, migrate };
+  // Install only writes the script when it registers the hook, so a fix to
+  // the script never reached projects that already had it (#242, #261).
+  // Touches the file only when the hook is registered and the script exists:
+  // a script the user deleted stays deleted.
+  function updateScript(): { updated: boolean } {
+    if (!keepScriptCurrent || !isInstalled() || !fs.existsSync(scriptPath)) {
+      return { updated: false };
+    }
+    const content = getContent();
+    if (fs.readFileSync(scriptPath, 'utf-8') === content) return { updated: false };
+    // Write then rename, so a hook already running keeps reading the old file.
+    const tmpPath = `${scriptPath}.${process.pid}.tmp`;
+    fs.writeFileSync(tmpPath, content, { mode: 0o755 });
+    fs.renameSync(tmpPath, scriptPath);
+    return { updated: true };
+  }
+
+  return { isInstalled, install, remove, migrate, updateScript };
 }
 
 // ── Stop hook (onboarding nudge) ────────────────────────────────────
@@ -325,6 +347,7 @@ const stopHook = createScriptHook({
   scriptPath: path.posix.join('.claude', 'hooks', 'caliber-check-sync.sh'),
   scriptContent: STOP_HOOK_SCRIPT_CONTENT,
   description: 'Caliber: offer setup if not configured',
+  keepScriptCurrent: true,
 });
 
 export const installStopHook = stopHook.install;
@@ -487,6 +510,11 @@ export function migrateAllScriptHooks(): { migratedHookCount: number } {
   if (stopHook.migrate().migrated) migratedHookCount++;
   if (sessionStartHook.migrate().migrated) migratedHookCount++;
   if (notificationHook.migrate().migrated) migratedHookCount++;
+  try {
+    stopHook.updateScript();
+  } catch {
+    // Best effort: a read-only checkout must not fail refresh.
+  }
   return { migratedHookCount };
 }
 

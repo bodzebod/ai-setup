@@ -1097,3 +1097,75 @@ describe('pre-commit hook version marker (F-P0-4)', () => {
     }
   });
 });
+
+// ── Stop hook script content (#242, #261) ───────────────────────────
+//
+// install() returns early once the hook is registered, so a fixed
+// caliber-check-sync.sh never reached existing projects. refresh's
+// migrateAllScriptHooks keeps that one machine-independent script current.
+
+describe('migrateAllScriptHooks — Stop hook script content', () => {
+  const scriptPath = path.join('.claude', 'hooks', 'caliber-check-sync.sh');
+  let originalCwd: string;
+  let tmpDir: string;
+
+  beforeEach(() => {
+    tmpDir = makeTmpDir();
+    originalCwd = process.cwd();
+    process.chdir(tmpDir);
+  });
+
+  afterEach(() => {
+    process.chdir(originalCwd);
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+    vi.restoreAllMocks();
+    vi.resetModules();
+  });
+
+  async function installThenSetScript(content: string) {
+    const hooks = await import('../hooks.js');
+    hooks.installStopHook();
+    const current = fs.readFileSync(scriptPath, 'utf-8');
+    fs.writeFileSync(scriptPath, content);
+    return { hooks, current };
+  }
+
+  it('rewrites an outdated script and keeps it executable', async () => {
+    const { hooks, current } = await installThenSetScript('#!/bin/sh\n# old check\n');
+    hooks.migrateAllScriptHooks();
+    expect(fs.readFileSync(scriptPath, 'utf-8')).toBe(current);
+    if (process.platform !== 'win32') {
+      expect(fs.statSync(scriptPath).mode & 0o111).not.toBe(0);
+    }
+    expect(fs.readdirSync(path.dirname(scriptPath)).filter((f) => f.endsWith('.tmp'))).toEqual([]);
+  });
+
+  it('does not count a script update as a migrated command', async () => {
+    const { hooks } = await installThenSetScript('#!/bin/sh\n# old check\n');
+    expect(hooks.migrateAllScriptHooks().migratedHookCount).toBe(0);
+  });
+
+  it('does not recreate a script the user deleted', async () => {
+    const { hooks } = await installThenSetScript('');
+    fs.unlinkSync(scriptPath);
+    hooks.migrateAllScriptHooks();
+    expect(fs.existsSync(scriptPath)).toBe(false);
+  });
+
+  it('leaves the script alone when the Stop hook is not registered', async () => {
+    fs.mkdirSync(path.dirname(scriptPath), { recursive: true });
+    fs.writeFileSync(scriptPath, '#!/bin/sh\n# not ours to manage\n');
+    const hooks = await import('../hooks.js');
+    hooks.migrateAllScriptHooks();
+    expect(fs.readFileSync(scriptPath, 'utf-8')).toBe('#!/bin/sh\n# not ours to manage\n');
+  });
+
+  it('does not touch scripts that embed a machine-specific caliber path', async () => {
+    const hooks = await import('../hooks.js');
+    hooks.installSessionStartHook();
+    const freshness = path.join('.claude', 'hooks', 'caliber-session-freshness.sh');
+    fs.writeFileSync(freshness, '#!/bin/sh\n# teammate copy\n');
+    hooks.migrateAllScriptHooks();
+    expect(fs.readFileSync(freshness, 'utf-8')).toBe('#!/bin/sh\n# teammate copy\n');
+  });
+});
