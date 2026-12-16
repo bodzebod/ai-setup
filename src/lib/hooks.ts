@@ -8,6 +8,7 @@ import {
   resolveWindowsNodeBinInvocation,
 } from './resolve-caliber.js';
 import { bashPath } from '../utils/windows.js';
+import { CALIBER_GIT_HOOK_ENV } from './subprocess-sentinel.js';
 
 const SETTINGS_PATH = path.join('.claude', 'settings.json');
 const REFRESH_TAIL = 'refresh --quiet';
@@ -503,7 +504,9 @@ export function migrateAllScriptHooks(): { migratedHookCount: number } {
 //
 // v3: staging of refreshed docs is now skippable via
 // `git config caliber.autostage false` (#225).
-const HOOK_BLOCK_VERSION = 'v3';
+// v4: refresh runs with CALIBER_GIT_HOOK=1, so it is not mistaken for a
+// Claude Code hook cascade when the commit comes from an agent session.
+const HOOK_BLOCK_VERSION = 'v4';
 const PRECOMMIT_START = `# caliber:pre-commit:${HOOK_BLOCK_VERSION}:start`;
 const PRECOMMIT_END = `# caliber:pre-commit:${HOOK_BLOCK_VERSION}:end`;
 const PRECOMMIT_ANY_VERSION_START_RE = /^#\s*caliber:pre-commit:(?:[a-zA-Z0-9_.-]+:)?start\s*$/m;
@@ -525,6 +528,8 @@ const PRECOMMIT_ANY_VERSION_BLOCK_RE =
 function tryWindowsDirectNodeInvocation(cmd: string): string | null {
   return resolveWindowsNodeBinInvocation(cmd);
 }
+
+const GIT_HOOK_MARKER = `${CALIBER_GIT_HOOK_ENV}=1`;
 
 function getPrecommitBlock(): string {
   const cmd = resolveCaliber();
@@ -581,7 +586,7 @@ function getPrecommitBlock(): string {
 if ${guard}; then
   mkdir -p .caliber
   echo "\\033[2mcaliber: refreshing docs...\\033[0m"
-  ${invoke} refresh --quiet 2>.caliber/refresh-hook.log || echo "\\033[33mcaliber: refresh skipped — see .caliber/refresh-hook.log\\033[0m" >&2
+  ${GIT_HOOK_MARKER} ${invoke} refresh --quiet 2>.caliber/refresh-hook.log || echo "\\033[33mcaliber: refresh skipped — see .caliber/refresh-hook.log\\033[0m" >&2
   ${invoke} learn finalize 2>>.caliber/refresh-hook.log || true
   # Opt out of auto-staging refreshed docs into the in-flight commit with:
   #   git config caliber.autostage false

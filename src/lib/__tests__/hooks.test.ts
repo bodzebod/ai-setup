@@ -896,7 +896,9 @@ describe('pre-commit hook version marker (F-P0-4)', () => {
       expect(result.upgraded).toBe(false);
       expect(isPreCommitHookCurrent()).toBe(true);
       const content = fs.readFileSync(path.join(hooksDir, 'pre-commit'), 'utf-8');
-      expect(content).toContain('# caliber:pre-commit:v3:start');
+      expect(content).toContain('# caliber:pre-commit:v4:start');
+      // Lets the cascade guard tell this hook apart from a Claude Code hook.
+      expect(content).toMatch(/CALIBER_GIT_HOOK=1 \S.* refresh --quiet/);
     } finally {
       process.chdir(origCwd);
       fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -956,7 +958,7 @@ describe('pre-commit hook version marker (F-P0-4)', () => {
       expect(result.alreadyInstalled).toBe(false);
 
       const newContent = fs.readFileSync(hookPath, 'utf-8');
-      expect(newContent).toContain('# caliber:pre-commit:v3:start');
+      expect(newContent).toContain('# caliber:pre-commit:v4:start');
       expect(newContent).not.toContain('old body that uses old refresh flags');
     } finally {
       process.chdir(origCwd);
@@ -978,7 +980,7 @@ describe('pre-commit hook version marker (F-P0-4)', () => {
       installPreCommitHook();
       const newContent = fs.readFileSync(hookPath, 'utf-8');
       expect(newContent).toContain('gitleaks detect --no-banner');
-      expect(newContent).toContain('# caliber:pre-commit:v3:start');
+      expect(newContent).toContain('# caliber:pre-commit:v4:start');
     } finally {
       process.chdir(origCwd);
       fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -1059,7 +1061,7 @@ describe('pre-commit hook version marker (F-P0-4)', () => {
     }
   });
 
-  it('upgrades a v2 hook to v3 with the autostage guard', async () => {
+  it('upgrades a v2 hook to the current version with the autostage guard', async () => {
     const { installPreCommitHook } = await import('../hooks.js');
     const { tmpDir, hooksDir } = setupTmpRepo();
     const hookPath = path.join(hooksDir, 'pre-commit');
@@ -1073,7 +1075,7 @@ describe('pre-commit hook version marker (F-P0-4)', () => {
       const result = installPreCommitHook();
       expect(result.upgraded).toBe(true);
       const content = fs.readFileSync(hookPath, 'utf-8');
-      expect(content).toContain('# caliber:pre-commit:v3:start');
+      expect(content).toContain('# caliber:pre-commit:v4:start');
       expect(content).toContain('git config --get caliber.autostage');
       expect(content).not.toContain('unconditional git add body');
     } finally {
