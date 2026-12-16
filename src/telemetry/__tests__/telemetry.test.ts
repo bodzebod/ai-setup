@@ -1,5 +1,4 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import crypto from 'crypto';
 
 // Mock posthog-node before importing modules
 const mockCapture = vi.fn();
@@ -60,14 +59,21 @@ describe('telemetry', () => {
       expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
     });
 
-    it('getGitEmailHash returns HMAC-SHA256 hash', async () => {
-      const { getGitEmailHash } = await import('../config.js');
-      const hash = getGitEmailHash();
-      const expected = crypto
-        .createHmac('sha256', 'caliber-telemetry-v1')
-        .update('test@example.com')
-        .digest('hex');
-      expect(hash).toBe(expected);
+    it('getGitEmailDomain returns the domain of a work address', async () => {
+      const { getGitEmailDomain } = await import('../config.js');
+      expect(getGitEmailDomain()).toBe('example.com');
+    });
+
+    it.each([
+      ['jane@gmail.com'],
+      ['12345+jane@users.noreply.github.com'],
+      ['not-an-email'],
+      ['jane@'],
+    ])('getGitEmailDomain sends nothing for %s', async (email) => {
+      const { execSync } = await import('child_process');
+      vi.mocked(execSync).mockReturnValueOnce(`${email}\n`);
+      const { getGitEmailDomain } = await import('../config.js');
+      expect(getGitEmailDomain()).toBeUndefined();
     });
 
     it('isTelemetryDisabled respects env var', async () => {
@@ -95,6 +101,27 @@ describe('telemetry', () => {
           properties: expect.objectContaining({ foo: 'bar' }),
         }),
       );
+    });
+
+    it('identifies by email domain only: no email hash, no repo hash', async () => {
+      const { initTelemetry, trackEvent } = await import('../index.js');
+      initTelemetry();
+      trackEvent('test_event');
+      expect(mockIdentify).toHaveBeenCalledWith(
+        expect.objectContaining({ properties: { email_domain: 'example.com' } }),
+      );
+      const sent = JSON.stringify([...mockIdentify.mock.calls, ...mockCapture.mock.calls]);
+      expect(sent).not.toMatch(/git_email_hash|repo_hash|test@example\.com/);
+    });
+
+    it('does not identify at all without a work domain', async () => {
+      const { execSync } = await import('child_process');
+      vi.mocked(execSync).mockReturnValueOnce('jane@gmail.com\n');
+      const { initTelemetry, trackEvent } = await import('../index.js');
+      initTelemetry();
+      trackEvent('test_event');
+      expect(mockIdentify).not.toHaveBeenCalled();
+      expect(mockCapture.mock.calls[0][0].properties).not.toHaveProperty('email_domain');
     });
 
     it('is a no-op when disabled', async () => {

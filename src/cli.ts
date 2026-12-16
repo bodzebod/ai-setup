@@ -49,7 +49,7 @@ program
   .name(process.env.CALIBER_LOCAL ? 'caloc' : 'caliber')
   .description('AI context infrastructure for coding agents')
   .version(displayVersion)
-  .option('--no-traces', 'Disable anonymous telemetry for this run');
+  .option('--no-traces', 'Disable telemetry for this run');
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function tracked<T extends (...args: any[]) => any>(commandName: string, handler: T): T {
