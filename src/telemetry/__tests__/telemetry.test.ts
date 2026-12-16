@@ -63,7 +63,10 @@ describe('telemetry', () => {
     it('getGitEmailHash returns HMAC-SHA256 hash', async () => {
       const { getGitEmailHash } = await import('../config.js');
       const hash = getGitEmailHash();
-      const expected = crypto.createHmac('sha256', 'caliber-telemetry-v1').update('test@example.com').digest('hex');
+      const expected = crypto
+        .createHmac('sha256', 'caliber-telemetry-v1')
+        .update('test@example.com')
+        .digest('hex');
       expect(hash).toBe(expected);
     });
 
@@ -90,7 +93,7 @@ describe('telemetry', () => {
         expect.objectContaining({
           event: 'test_event',
           properties: expect.objectContaining({ foo: 'bar' }),
-        })
+        }),
       );
     });
 
@@ -128,8 +131,11 @@ describe('telemetry', () => {
       expect(mockCapture).toHaveBeenCalledWith(
         expect.objectContaining({
           event: 'init_provider_selected',
-          properties: expect.objectContaining({ provider: 'anthropic', model: 'claude-sonnet-4-6' }),
-        })
+          properties: expect.objectContaining({
+            provider: 'anthropic',
+            model: 'claude-sonnet-4-6',
+          }),
+        }),
       );
     });
 
@@ -142,8 +148,26 @@ describe('telemetry', () => {
         expect.objectContaining({
           event: 'score_computed',
           properties: expect.objectContaining({ score: 85, agent: ['claude'] }),
-        })
+        }),
       );
+    });
+
+    it('trackCommandError sends a scrubbed message and the error code, never the raw text', async () => {
+      const { initTelemetry } = await import('../index.js');
+      const { trackCommandError } = await import('../events.js');
+      initTelemetry();
+      const raw = "ENOENT: no such file or directory, open '/Users/jane/acme/CLAUDE.md'";
+      trackCommandError('refresh', Object.assign(new Error(raw), { code: 'ENOENT' }));
+      const call = mockCapture.mock.calls.find((c) => c[0].event === 'command_error');
+      expect(call?.[0].properties).toEqual(
+        expect.objectContaining({
+          command: 'refresh',
+          error_type: 'Error',
+          error_message: 'ENOENT',
+          error_code: 'ENOENT',
+        }),
+      );
+      expect(JSON.stringify(call?.[0])).not.toContain('/Users/jane');
     });
   });
 });
