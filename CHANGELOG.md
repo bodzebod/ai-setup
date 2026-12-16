@@ -1,3 +1,14 @@
+## v1.57.0 (2026-12-16)
+
+### Features
+
+- **llm**: add MiniMax M4 alongside the Flash default
+- **llm**: refresh MiniMax Flash and M3 text defaults
+
+### Bug Fixes
+
+- **llm**: don't offer OpenAI models for OpenAI-compatible endpoints
+
 ## v1.56.0 (2026-12-16)
 
 ### Features
