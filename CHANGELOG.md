@@ -1,3 +1,12 @@
+## v1.55.3 (2026-12-16)
+
+### Bug Fixes
+
+- **hooks**: mark Caliber's pre-commit hook instead of trusting GIT_INDEX_FILE
+- **hooks**: keep the Stop hook script current on refresh
+- **hooks**: find the pre-commit hook through git rev-parse --git-path
+- **hooks**: a git hook is not a Claude Code hook cascade
+
 ## v1.55.2 (2026-09-24)
 
 ## v1.55.1 (2026-09-19)
