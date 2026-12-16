@@ -89,7 +89,7 @@ Every write is shown as a diff first and backed up to `.caliber/backups/`.
 
 ## Telemetry
 
-Caliber sends usage analytics to PostHog: which commands ran, the provider and model, durations, scores and file counts, a random machine ID, and keyed hashes of your git email and repo remote. For work email addresses it also sends the domain. When a command fails, the error message is sent, and it can contain a local file path. Code, file contents and prompts are never sent. Turn it off with `CALIBER_TELEMETRY_DISABLED=1` or `--no-traces`.
+Caliber sends usage analytics to PostHog: which commands ran, the provider and model, durations, scores and file counts, and a random ID for this machine. If your git email is a work address, it also sends the domain (`acme.com`), never the address itself. Personal providers such as Gmail or GitHub's noreply address send no domain. When a command fails, it sends the error type and a short label with paths, URLs and secrets removed. Code, file contents and prompts are never sent. Turn it off with `CALIBER_TELEMETRY_DISABLED=1` or `--no-traces`.
 
 ## Contributing
 
