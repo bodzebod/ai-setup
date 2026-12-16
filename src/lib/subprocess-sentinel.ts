@@ -1,3 +1,6 @@
+import fs from 'fs';
+import { execSync } from 'child_process';
+
 /**
  * Sentinel for detecting whether the current process was spawned by Caliber itself.
  *
@@ -52,26 +55,38 @@ export function withCaliberSubprocessEnv<T extends NodeJS.ProcessEnv>(env: T): T
   };
 }
 
-/**
- * Env var git exports for the commit-path hooks. Git sets it so the hook
- * operates on the commit's index rather than the repo's; nothing else in a
- * normal shell sets it, and any process the hook spawns — including a
- * backgrounded subshell — inherits it.
- */
-export const GIT_HOOK_ENV = 'GIT_INDEX_FILE';
+/** Set by the pre-commit block Caliber installs (hook block v4+). */
+export const CALIBER_GIT_HOOK_ENV = 'CALIBER_GIT_HOOK';
 
 /**
- * True when this invocation is running inside a git hook.
+ * True when this invocation is Caliber's own pre-commit hook.
  *
- * Verified on git 2.39 (`pre-commit`): the hook environment contains
- * `GIT_INDEX_FILE`, `GIT_AUTHOR_*`, `GIT_EXEC_PATH`, `GIT_PREFIX` and
- * `GIT_EDITOR`, and all of them survive into a `( ... ) &` subshell.
- * `GIT_INDEX_FILE` is the narrowest of those — `GIT_EXEC_PATH` and `GIT_DIR`
- * are sometimes exported by hand in a user's shell, which would make this
- * over-fire.
+ * Hooks installed before v4 do not set CALIBER_GIT_HOOK, and Caliber only
+ * rewrites a hook on `init` / `hooks --install`. For those, fall back to
+ * GIT_INDEX_FILE, which git exports to every commit hook. The fallback is
+ * limited to repos whose installed hook predates the marker: GIT_INDEX_FILE
+ * also reaches a `claude -p` that another tool starts from a git hook (e.g.
+ * a commit-message generator), and that session's SessionEnd hooks must
+ * keep skipping.
  */
 export function isGitHookInvocation(): boolean {
-  return !!process.env[GIT_HOOK_ENV];
+  if (process.env[CALIBER_GIT_HOOK_ENV] === '1') return true;
+  if (!process.env.GIT_INDEX_FILE) return false;
+  return installedPreCommitHookLacksMarker();
+}
+
+function installedPreCommitHookLacksMarker(): boolean {
+  try {
+    const hookPath = execSync('git rev-parse --git-path hooks/pre-commit', {
+      encoding: 'utf-8',
+      stdio: ['pipe', 'pipe', 'pipe'],
+      windowsHide: true,
+    }).trim();
+    const content = fs.readFileSync(hookPath, 'utf-8');
+    return /caliber:pre-commit:/.test(content) && !content.includes(`${CALIBER_GIT_HOOK_ENV}=1`);
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -102,24 +117,11 @@ export function isGitHookInvocation(): boolean {
  * docs/superpowers/specs/2026-04-29-caliber-install-audit-findings.md
  */
 export function isHookCascadeFromUserClaudeSession(): boolean {
-  // A git hook is not a Claude Code hook. `git commit` run from inside a
-  // Claude Code session satisfies all three signals below — CLAUDECODE=1,
-  // no CALIBER_SUBPROCESS, and stdin redirected away from the terminal —
-  // so the pre-commit hook's `refresh --quiet` was skipped silently on
-  // every agent-driven commit. Nothing surfaces it: the skip returns 0 and
-  // prints nothing, which is indistinguishable from "no docs needed
-  // updating". Observed on a repo whose lastRefreshSha sat 73 commits
-  // behind HEAD while the hook announced a refresh on each commit.
-  //
-  // The cascade this function guards against is Claude Code's OWN hook
-  // runner re-entering caliber; a git hook fires once per commit and
-  // cannot recurse. Caliber's own nested spawns are still caught by the
-  // separate CALIBER_SUBPROCESS check above, including a `claude -p` that
-  // caliber itself starts from inside a git hook.
-  if (isGitHookInvocation()) return false;
-
   const inClaudeSession = process.env.CLAUDECODE === '1';
   const isCaliberSpawned = process.env[CALIBER_SUBPROCESS_ENV] === '1';
   const isInteractiveTty = process.stdin.isTTY === true;
-  return inClaudeSession && !isCaliberSpawned && !isInteractiveTty;
+  if (!inClaudeSession || isCaliberSpawned || isInteractiveTty) return false;
+  // A git commit typed in a Claude Code session meets all three signals,
+  // but a git hook fires once per commit and cannot recurse.
+  return !isGitHookInvocation();
 }
