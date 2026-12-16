@@ -1,4 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
 import { collectFilesToWrite, refreshCommand } from '../refresh.js';
 
 describe('collectFilesToWrite', () => {
@@ -95,9 +98,16 @@ describe('collectFilesToWrite', () => {
 
 describe('refreshCommand hook-cascade short-circuit (F-P0-9)', () => {
   let savedEnv: NodeJS.ProcessEnv;
+  let originalCwd: string;
+  let tmpDir: string;
 
   beforeEach(() => {
     savedEnv = { ...process.env };
+    // Cases that get past the guard run refresh for real, and refresh migrates
+    // hook files in the cwd. Without this they rewrote this repo's checkout.
+    originalCwd = process.cwd();
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'caliber-refresh-cascade-'));
+    process.chdir(tmpDir);
     delete process.env.CLAUDECODE;
     delete process.env.CALIBER_SUBPROCESS;
     delete process.env.CALIBER_SPAWNED;
@@ -106,7 +116,10 @@ describe('refreshCommand hook-cascade short-circuit (F-P0-9)', () => {
   });
 
   afterEach(() => {
-    Object.assign(process.env, savedEnv);
+    process.chdir(originalCwd);
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+    // Replace rather than merge, so vars a test added (CALIBER_GIT_HOOK) don't leak.
+    process.env = savedEnv;
   });
 
   it('skips silently when --quiet AND inside user-initiated Claude Code session', async () => {
