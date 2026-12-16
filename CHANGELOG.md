@@ -1,3 +1,9 @@
+## v1.56.0 (2026-12-16)
+
+### Features
+
+- **telemetry**: identify by work email domain only
+
 ## v1.55.4 (2026-12-16)
 
 ### Bug Fixes
