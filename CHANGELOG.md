@@ -1,3 +1,9 @@
+## v1.55.4 (2026-12-16)
+
+### Bug Fixes
+
+- **telemetry**: send a scrubbed error label instead of the raw message
+
 ## v1.55.3 (2026-12-16)
 
 ### Bug Fixes
