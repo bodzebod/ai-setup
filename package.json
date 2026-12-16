@@ -74,12 +74,12 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/caliber-ai-org/ai-setup.git"
+    "url": "git+https://github.com/caliber-labs/ai-setup.git"
   },
   "bugs": {
-    "url": "https://github.com/caliber-ai-org/ai-setup/issues"
+    "url": "https://github.com/caliber-labs/ai-setup/issues"
   },
-  "homepage": "https://github.com/caliber-ai-org/ai-setup#readme",
+  "homepage": "https://github.com/caliber-labs/ai-setup#readme",
   "lint-staged": {
     "src/**/*.ts": [
       "eslint --fix",
